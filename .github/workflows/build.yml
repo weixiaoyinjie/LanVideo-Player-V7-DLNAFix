@@ -1,0 +1,47 @@
+name: Build LAN Video V7-DLNAFix APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract V7-DLNAFix source only
+        shell: bash
+        run: |
+          ZIP=$(find . -type f -name 'LanVideo-Player-V7-DLNAFix-OneUpload.zip' -print -quit)
+          if [ -z "$ZIP" ]; then
+            echo "Upload LanVideo-Player-V7-DLNAFix-OneUpload.zip first"
+            exit 1
+          fi
+          mkdir -p source-v6
+          unzip -oq "$ZIP" -d source-v6
+          ROOT=$(find source-v6 -type f -name settings.gradle -print -quit)
+          test -n "$ROOT"
+          PROJECT_DIR=$(dirname "$ROOT")
+          grep -q 'versionCode 7;' "$PROJECT_DIR/app/build.gradle"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Check Android SDK
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" ] || [ ! -d "$ANDROID_HOME/build-tools/35.0.0" ]; then
+            "$SDKMANAGER" 'platforms;android-35' 'build-tools;35.0.0' < <(yes)
+          fi
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build APK
+        run: |
+          cd "$PROJECT_DIR"
+          gradle :app:assembleDebug --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LAN-Video-V7-DLNAFix-debug
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
